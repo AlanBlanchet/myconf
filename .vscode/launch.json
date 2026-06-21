@@ -1,0 +1,11 @@
+{
+  "configurations": [
+    {
+      "name": "Example",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "myconf/example.py",
+      "console": "integratedTerminal"
+    }
+  ]
+}

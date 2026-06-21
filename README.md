@@ -1,0 +1,369 @@
+# myconf
+
+A generic, type-hint-driven configuration framework — a flexible Pydantic alternative
+designed to **mix into anything** with almost no boilerplate.
+
+You declare fields as type hints; myconf generates the constructor, coerces every value
+to its annotated type, and stays out of your way so your classes can override anything
+and inherit from any other library's classes.
+
+```python
+from myconf import MyConf
+
+class TrainConfig(MyConf):
+    epochs: int = 10
+    lr: float = 1e-3
+    name: str = "run"
+
+cfg = TrainConfig(epochs="50")     # strings coerce to the annotated type
+assert cfg.epochs == 50 and isinstance(cfg.epochs, int)
+```
+
+## Design principles
+
+- **Type hints drive everything — fields *and* method arguments.** An annotation is a
+  parser. Never hand-parse a value: assigning a field or calling a method coerces the
+  value to its annotated type for you.
+- **Mixes into any base class.** No custom metaclass, so there is *no metaclass conflict*
+  with `torch.Tensor`, `ABC`, ORMs, etc. `MyConf` is a clean cooperative mixin.
+- **Override anything.** Define your own `__init__`, `__new__`, methods, or dunders and
+  myconf respects them.
+- **One coercion hook.** `parse()` is the single place all construction flows through.
+  Override it to control how *any* value becomes an instance.
+- **No hardcoding.** Name resolution and discovery use the class tree (`__subclasses__`),
+  not manual registries.
+
+---
+
+## Fields, defaults, and coercion
+
+```python
+from pathlib import Path
+from myconf import MyConf
+
+class Server(MyConf):
+    host: str
+    port: int = 8080
+    root: Path = Path(".")
+    debug: bool = False
+
+s = Server(host="api", port="9000", debug="yes")
+assert s.port == 9000           # "9000" -> int
+assert s.debug is True          # "yes"  -> bool
+assert isinstance(Server(host="x", root="/srv").root, Path)
+```
+
+Coercion is recursive over `list`, `dict`, `tuple`, and nested `MyConf` types:
+
+```python
+class Layer(MyConf):
+    units: int = 64
+
+class Net(MyConf):
+    layers: list[Layer]
+
+net = Net(layers=[{"units": 32}, {"units": "16"}])   # dicts -> Layer, "16" -> int
+assert net.layers[1].units == 16
+```
+
+**Coercion rules** (the same for fields, method arguments, and return values):
+
+- Already the right type → left untouched.
+- A `Union`/`Optional` — written `Union[int, str]` / `Optional[int]` or with the
+  `int | str` / `int | None` shorthand — keeps a value that already matches one of its
+  members (it does not turn `"5"` into `5`); otherwise it tries each member in order.
+- `list[T]`, `dict[K, V]`, `tuple[...]`, `set[T]` coerce their elements recursively.
+- A value that cannot be coerced raises a **clear error** naming the value and target type —
+  you never get a silently wrong type.
+
+## Computed and lazy fields — `F`
+
+`F` declares a field whose value is computed from `self`, or carries extra options.
+
+```python
+from myconf import MyConf, F
+
+class Box(MyConf):
+    w: int = 2
+    h: int = 3
+    area: int = F(lambda self: self.w * self.h)               # computed
+    expensive: str = F(lambda self: load(self), on_use=True)  # lazy, computed on first access
+
+assert Box(w=4).area == 12
+```
+
+`F(set_in_init=False)` removes a field from the generated constructor — for values managed
+elsewhere (a custom `__new__`, a method) or purely computed fields:
+
+```python
+class Model(MyConf):
+    name: str = "m"
+    weights: object = F(set_in_init=False)                          # set later, not an arg
+    n_params: int = F(lambda self: count(self), set_in_init=False)  # computed, not an arg
+```
+
+`F(validate=...)` adds a constraint that runs *after* coercion — a one-liner, no extra
+classes or decorators, and it still auto-coerces:
+
+```python
+class Pool(MyConf):
+    workers: int = F(8, validate=lambda v: v > 0)
+
+Pool(workers="4").workers   # 4  (coerced to int, then validated)
+Pool(workers=-1)            # ValueError
+```
+
+## Method arguments coerce too
+
+A type hint is a parser *everywhere* — not only on fields. Any method you define on a
+MyConf class coerces its arguments to their annotated types (including resolving a string
+to a subclass via `parse`), so you never hand-parse inside a method:
+
+```python
+class Trainer(MyConf):
+    def fit(self, data: Dataset, epochs: int):
+        ...                       # data is a Dataset, epochs is an int, already
+
+Trainer().fit(data="imagenet-1k", epochs="10")   # -> Dataset(...), 10
+```
+
+This is what makes a fluent API natural — the argument is coerced, the method returns `self`:
+
+```python
+class Model(MyConf):
+    ds: Dataset = None
+    def data(self, dataset: Dataset):
+        self.ds = dataset
+        return self
+
+ResNet18().data("imagenet-1k")    # the string is coerced to a Dataset
+```
+
+## `parse()` — polymorphic construction
+
+`parse` is the one hook all coercion uses. The default resolves a **string to a subclass by
+name** (zero boilerplate), builds from a `dict` (kwargs) or `list`/`tuple` (positional), and
+passes instances through.
+
+```python
+class Module(MyConf):
+    depth: int = 0
+
+class ResNet18(Module):
+    depth: int = 18
+
+Module.parse("ResNet18")        # -> ResNet18()      (resolved by name, no registry)
+ResNet18.parse({"depth": 50})   # -> ResNet18(depth=50)
+```
+
+Because field assignment routes through `parse`, a string annotated as a `MyConf` type is
+auto-resolved:
+
+```python
+class Trainer(MyConf):
+    model: Module
+
+Trainer(model="ResNet18").model      # -> ResNet18 instance
+```
+
+**Override `parse` to fully control coercion** (e.g. a `Dataset` that dispatches on the
+string shape):
+
+```python
+class Dataset(MyConf):
+    source: str = ""
+    kind: str = "unknown"
+
+    @classmethod
+    def parse(cls, value):
+        if isinstance(value, str):
+            if value.startswith("http"):                return cls(source=value, kind="url")
+            if value.startswith(".") or "/" in value:   return cls(source=value, kind="path")
+            return cls(source=value, kind="name")
+        return super().parse(value)
+
+Dataset.parse("https://x.zip").kind   # "url"
+Dataset.parse("./data").kind          # "path"
+Dataset.parse("ImageNet-1k").kind     # "name"
+```
+
+## Mixing into any base class
+
+`MyConf` composes with any foreign base — including ones with their own metaclass — and runs
+the parent's `__init__` before assigning fields.
+
+```python
+class Connection:                       # a plain third-party class
+    def __init__(self, host, port=80):
+        self.host, self.port = host, port
+    def url(self): return f"{self.host}:{self.port}"
+
+class Service(MyConf, Connection):      # inherit behavior for free
+    retries: int = 3
+
+s = Service(host="api", port=8080, retries=5)
+s.url()        # "api:8080"  (inherited)
+s.retries      # 5           (myconf field, type-converted)
+```
+
+### Subclassing `torch.Tensor` (or any `__new__`-based type)
+
+No metaclass conflict, and a custom `__new__` owns the positional args while fields bind from
+keywords — so most cases need **zero** extra code:
+
+```python
+import torch
+from myconf import MyConf
+
+class Image(MyConf, torch.Tensor):
+    channel_first: bool = True
+
+img = Image([1.0, 2.0, 3.0])     # torch builds the tensor; field defaults apply
+img.sum()                        # full tensor behavior
+img.channel_first                # True
+```
+
+To pass field values at construction of a tensor subclass, add a tiny `__new__` (torch's
+native `__new__` rejects unknown kwargs):
+
+```python
+class Image(MyConf, torch.Tensor):
+    channel_first: bool = True
+
+    @staticmethod
+    def __new__(cls, data, **kwargs):
+        return torch.as_tensor(data).as_subclass(cls)
+
+Image([1.0, 2.0], channel_first=False).channel_first   # False
+```
+
+## Override anything
+
+A user-defined `__init__`, method, or dunder always wins:
+
+```python
+class Custom(MyConf):
+    x: int = 1
+    def __init__(self, x: int = 5):
+        self.x = x * 2            # still type-converted on assignment
+    def config(self):
+        return {"overridden": True}
+
+Custom().x          # 10
+```
+
+## Progressive types — `accepts()` / `most_specific()`
+
+Build a type *lattice* where the right subclass is chosen for a given value. Override
+`accepts`; `most_specific` returns the deepest subclass that applies. (Re-tagging the
+instance — e.g. `tensor.as_subclass(...)` — is the caller's job, so torch stays out of myconf.)
+
+```python
+class Shape(MyConf): ...
+
+class Image2D(Shape):
+    @classmethod
+    def accepts(cls, v): return getattr(v, "ndim", None) in (2, 3)
+
+class RGBImage(Image2D):
+    @classmethod
+    def accepts(cls, v): return getattr(v, "ndim", None) == 3
+
+Shape.most_specific(x3d)   # -> RGBImage
+Shape.most_specific(x2d)   # -> Image2D   (an op that drops a channel "degrades" the type)
+```
+
+## Discovery — no hardcoding
+
+Keep each class in its own module; `discover` imports a package's submodules so `parse`
+resolves them by name without any manual registry or `@register`.
+
+```python
+from myconf import discover
+
+discover("myproject.models")          # imports every submodule
+Module.parse("ResNet18")              # now resolvable
+```
+
+## Serialization
+
+```python
+cfg.config()                 # -> nested dict (MyConf -> dict, Path -> str, recursively)
+cfg.save("cfg.json")         # writes config() as JSON
+TrainConfig.load("cfg.json") # rebuilds the instance
+```
+
+## Pydantic interop (no subclassing)
+
+Any `MyConf` class works as a field type / validated type in pydantic v2, `TypeAdapter`, and
+FastAPI — without inheriting `BaseModel` (so torch interop and overrides are preserved):
+
+```python
+from pydantic import BaseModel
+
+class Request(BaseModel):
+    cfg: TrainConfig            # validated & coerced via myconf's parse()
+
+Request(cfg={"epochs": 5}).cfg.epochs   # 5
+```
+
+## IDE support — generated stubs
+
+Because the constructor is generated at runtime, generate a `.pyi` so editors see it:
+
+```bash
+myconf-stubs path/to/models.py        # writes models.pyi
+```
+
+The generated stub shows, to *external* callers, exactly what coercion accepts:
+
+- **`__init__` and method parameters** typed as a MyConf class widen to
+  `Union[T, str, dict, list, tuple]` — so the editor accepts a subclass **name**
+  (`fit("resnet18")`), a dict, or an instance, matching what `parse()` coerces at runtime.
+- **methods and properties** are emitted with their (widened) signatures and return types.
+- the class is declared with its **real bases**, so an instance surfaces every method it
+  inherits from mixins and foreign bases (e.g. `torch.Tensor`).
+
+The source file stays clean (editors read the real annotations in-file); the `.pyi` only
+shapes what *importers* see. Also available programmatically:
+`from myconf import generate_stub, write_stub, stub_for_class`.
+
+---
+
+## Building a domain layer on myconf (recipe)
+
+This is the pattern an AI/ML layer (models, datasets, modalities) can follow — note how
+little each concrete class has to write:
+
+```python
+# base.py — declare capabilities as mixins
+class Model(MyConf):           # `Model.parse("ResNet18")` resolves any subclass by name
+    ...
+
+class Classification(MyConf):  # capability mixin
+    @property
+    def classes(self): ...     # available to any dataset that inherits it
+
+# resnet.py — a concrete model writes nothing special
+class ResNet18(Model):
+    depth: int = 18
+
+# cifar.py — classification capability via plain inheritance
+class Cifar10(Dataset, Classification):
+    path: str = "uoft-cs/cifar10"
+```
+
+- **Polymorphic construction** → `Model.parse(name)` / `Dataset.parse(path_or_url_or_name)`
+  (override `parse` per domain).
+- **Capabilities** → inherit a mixin (`Classification` ⇒ `.classes`); no flags, no magic.
+- **Tensor-backed types** → `class Image(MyConf, torch.Tensor)`; the lattice
+  (`accepts`/`most_specific`) re-specializes after shape-changing ops.
+- **Registries** → `discover("yourpkg.models")`; never hand-maintain a name map.
+- **Config in/out** → `config()`, `save`/`load`, and pydantic interop come for free.
+
+Run the tests with `uv run pytest`.
+
+## Issues
+
+Found a bug? Please [open an issue](https://github.com/AlanBlanchet/myconf/issues)
+with a minimal `MyConf` repro — the smallest class and call that triggers it.
