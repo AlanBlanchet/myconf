@@ -1,4 +1,4 @@
-from myconf import F, MyConf
+from hintconf import F, MyConf
 
 
 def test_custom_init_is_respected():

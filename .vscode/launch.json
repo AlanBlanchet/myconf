@@ -4,7 +4,7 @@
       "name": "Example",
       "type": "debugpy",
       "request": "launch",
-      "program": "myconf/example.py",
+      "program": "hintconf/example.py",
       "console": "integratedTerminal"
     }
   ]

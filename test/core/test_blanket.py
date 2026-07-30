@@ -1,6 +1,6 @@
 import pytest
 
-from myconf import Blanket, MyConf
+from hintconf import Blanket, MyConf
 
 
 class Detection(MyConf):

@@ -222,7 +222,7 @@ wheels = [
 ]
 
 [[package]]
-name = "myconf"
+name = "hintconf"
 version = "0.1.0"
 source = { editable = "." }
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from myconf import F, MyConf
+from hintconf import F, MyConf
 
 
 class SimpleClass(MyConf):

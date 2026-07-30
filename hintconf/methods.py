@@ -1,6 +1,6 @@
 """Auto-coerce method arguments (and return values) to their type hints.
 
-The core promise of myconf: a type hint is a parser. This extends that from
+The core promise of hintconf: a type hint is a parser. This extends that from
 fields to methods, so `obj.fit(data="imagenet-1k", epochs="10")` coerces each
 argument to its annotated type — including resolving a string to a MyConf
 subclass via parse(), coercing every element of a *args / **kwargs / list

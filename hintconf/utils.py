@@ -4,7 +4,7 @@ import inspect
 import types
 from typing import ClassVar, Union
 
-from .constants import MYCONF_PROPERTIES_ATTR
+from .constants import HINTCONF_PROPERTIES_ATTR
 
 UNION_ORIGINS = (Union, types.UnionType)
 VAR_KINDS = (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
@@ -17,9 +17,9 @@ def is_class_var(annotation):
     )
 
 
-def is_myconf_class(cls):
+def is_hintconf_class(cls):
     """Check if a class is a MyConf class"""
-    return hasattr(cls, MYCONF_PROPERTIES_ATTR)
+    return hasattr(cls, HINTCONF_PROPERTIES_ATTR)
 
 
 def named_params(func):
@@ -51,7 +51,7 @@ def subclasses(cls):
 
 def ordered_property_names(cls):
     """Property names in annotation order, then any remaining MyConf properties"""
-    props = getattr(cls, "_myconf_properties", {})
+    props = getattr(cls, "_hintconf_properties", {})
     annots = getattr(cls, "__annotations__", {})
     ordered = [k for k in annots if k in props]
     ordered.extend(k for k in props if k not in ordered)

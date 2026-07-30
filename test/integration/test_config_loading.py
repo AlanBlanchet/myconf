@@ -28,8 +28,8 @@ def test_nested_config_loading():
     assert instance.nested.y == "loaded_value"
 
 
-def test_config_serializes_nested_myconf_and_paths():
-    from myconf import MyConf
+def test_config_serializes_nested_hintconf_and_paths():
+    from hintconf import MyConf
 
     class Leaf(MyConf):
         path: Path = Path("/x")

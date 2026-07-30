@@ -6,14 +6,14 @@ from .utils import is_class_var
 _MISSING = object()
 
 
-def setup_myconf_properties(cls):
+def setup_hintconf_properties(cls):
     inherited = _inherited_properties(cls)
     annotations = {name: info.annotation for name, info in inherited.items()} | {
         name: annotation
         for name, annotation in getattr(cls, "__annotations__", {}).items()
         if not name.startswith("_") and not is_class_var(annotation)
     }
-    cls._myconf_properties = {
+    cls._hintconf_properties = {
         name: _resolve(cls, name, annotation, inherited.get(name))
         for name, annotation in annotations.items()
     }
@@ -23,7 +23,7 @@ def _inherited_properties(cls):
     """Every field contributed by the class' own MRO, most-derived branch first"""
     inherited = {}
     for base in cls.__mro__[1:]:
-        for name, info in getattr(base, "_myconf_properties", {}).items():
+        for name, info in getattr(base, "_hintconf_properties", {}).items():
             inherited.setdefault(name, info)
     return inherited
 

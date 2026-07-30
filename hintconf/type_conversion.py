@@ -3,7 +3,7 @@
 from typing import Any, Literal, get_args, get_origin
 
 from .constants import TYPE_ERROR_MSG
-from .utils import UNION_ORIGINS, is_myconf_class
+from .utils import UNION_ORIGINS, is_hintconf_class
 
 
 def _name(annotation):
@@ -91,7 +91,7 @@ def _convert_value_to_class(value, cls):
         return value
 
     # MyConf classes own their coercion through the overridable parse() hook
-    if is_myconf_class(cls):
+    if is_hintconf_class(cls):
         return cls.parse(value)
 
     try:

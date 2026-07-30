@@ -1,6 +1,6 @@
 import sys
 
-from myconf import MyConf, discover
+from hintconf import MyConf, discover
 
 
 def _write_pkg(tmp_path, name):
@@ -8,7 +8,7 @@ def _write_pkg(tmp_path, name):
     pkg.mkdir()
     (pkg / "__init__.py").write_text("")
     (pkg / "base.py").write_text(
-        "from myconf import MyConf\n\n\nclass Animal(MyConf):\n    legs: int = 4\n"
+        "from hintconf import MyConf\n\n\nclass Animal(MyConf):\n    legs: int = 4\n"
     )
     (pkg / "cat.py").write_text(
         f"from {name}.base import Animal\n\n\nclass Cat(Animal):\n    sound: str = 'meow'\n"

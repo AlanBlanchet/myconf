@@ -1,4 +1,4 @@
-from myconf import MyConf
+from hintconf import MyConf
 
 
 def test_method_args_coerced_to_param_types():
@@ -10,7 +10,7 @@ def test_method_args_coerced_to_param_types():
     assert Trainer().scale("3", 5) == "5x3"
 
 
-def test_method_coerces_dict_to_myconf_type():
+def test_method_coerces_dict_to_hintconf_type():
     class Data(MyConf):
         name: str = "d"
 

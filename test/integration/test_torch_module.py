@@ -2,7 +2,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from myconf import Blanket, MyConf
+from hintconf import Blanket, MyConf
 
 
 class Block(MyConf, torch.nn.Module):

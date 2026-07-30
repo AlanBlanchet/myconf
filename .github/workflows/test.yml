@@ -27,16 +27,16 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.11"
-      - name: import myconf with nothing else installed
+      - name: import hintconf with nothing else installed
         run: |
           uv run --isolated --no-project --with . python -c "
           import sys
           before = set(sys.modules)
-          import myconf
+          import hintconf
           pulled = {m.split('.')[0] for m in sys.modules if m not in before}
-          third = {m for m in pulled if m not in sys.stdlib_module_names and m != 'myconf'}
-          assert not third, f'myconf pulled in third-party modules: {sorted(third)}'
-          class C(myconf.MyConf):
+          third = {m for m in pulled if m not in sys.stdlib_module_names and m != 'hintconf'}
+          assert not third, f'hintconf pulled in third-party modules: {sorted(third)}'
+          class C(hintconf.MyConf):
               n: int = 1
           assert C(n='5').n == 5
           print('zero third-party imports, coercion works')

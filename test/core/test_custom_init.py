@@ -1,4 +1,4 @@
-from myconf import MyConf
+from hintconf import MyConf
 
 
 class Lang(MyConf):
@@ -74,7 +74,7 @@ def test_a_field_the_custom_init_never_passes_keeps_its_default():
 
 
 def test_stub_shows_the_handwritten_signature_not_the_generated_one():
-    from myconf import stub_for_class
+    from hintconf import stub_for_class
 
     block = stub_for_class(Lang)
     assert "def __init__(self, code, **kwargs) -> None: ..." in block

@@ -1,4 +1,4 @@
-# myconf — project rules
+# hintconf — project rules
 
 Generic Pydantic alternative. Metaclass auto-generates `__init__`, builds objects from type hints. Library independent from torch, built to be used WITH torch.
 
@@ -11,13 +11,13 @@ This file = canonical body. `CLAUDE.md` + `.github/copilot-instructions.md` mirr
 - Build objects from type hints whenever accessible.
 - Cannot read type hints from IDE via `inspect`. Resolve hints another way.
 
-## myconf semantics
+## hintconf semantics
 
 - Every variable auto-parsed relative to its type hint. Never manually parse a value to its target type inside methods — the framework does it.
 
 ## torch boundary
 
-- myconf stays independent from torch. No torch-specific or `nn.Module`-specific code inside myconf.
+- hintconf stays independent from torch. No torch-specific or `nn.Module`-specific code inside hintconf.
 - Built FOR torch use; verify against torch usage externally, never by leaking torch into the library.
 
 ## Comments
@@ -33,7 +33,7 @@ This file = canonical body. `CLAUDE.md` + `.github/copilot-instructions.md` mirr
 
 ## Issues
 
-- Bugs are tracked on [GitHub Issues](https://github.com/AlanBlanchet/myconf/issues).
+- Bugs are tracked on [GitHub Issues](https://github.com/AlanBlanchet/hintconf/issues).
 - Start every iteration by reading open issues (`gh issue list --state open`). For each: write a failing test in `test/` reproducing it, fix, confirm green, then `gh issue close <n>` citing the fixing commit + the regression-test name.
 - Never close an issue without a regression test proving the fix.
 

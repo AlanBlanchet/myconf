@@ -3,7 +3,7 @@ Tests for IDE type hint support in MyConf.
 Ensures that IDEs can properly infer types for MyConf properties.
 """
 
-from myconf import MyConf, F
+from hintconf import MyConf, F
 
 
 class SimpleClass(MyConf):

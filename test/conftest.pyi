@@ -1,4 +1,4 @@
-from myconf import MyConf
+from hintconf import MyConf
 from pathlib import Path
 from typing import Union
 

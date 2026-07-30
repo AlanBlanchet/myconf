@@ -3,7 +3,7 @@ import ast
 import pytest
 
 import test.conftest as conf
-from myconf.stubs import generate_stub, stub_for_class
+from hintconf.stubs import generate_stub, stub_for_class
 
 
 @pytest.mark.parametrize(
@@ -59,26 +59,26 @@ def test_generate_stub_emits_needed_imports():
     assert "from typing import Union" in stub
 
 
-def test_generate_stub_covers_every_myconf_class():
+def test_generate_stub_covers_every_hintconf_class():
     stub = generate_stub(conf)
     defined = {
         name
         for name, obj in vars(conf).items()
         if isinstance(obj, type)
-        and hasattr(obj, "_myconf_properties")
+        and hasattr(obj, "_hintconf_properties")
         and obj.__module__ == conf.__name__
     }
     for name in defined:
         assert f"class {name}(" in stub
 
 
-def test_myconf_typed_param_accepts_name_string():
+def test_hintconf_typed_param_accepts_name_string():
     block = stub_for_class(conf.ComplexClass)
     assert "Union[NestedClass, str, dict, list, tuple]" in block
 
 
 def test_methods_appear_in_stub_with_coercible_param_types():
-    from myconf import MyConf
+    from hintconf import MyConf
 
     class Model(MyConf):
         depth: int = 0
@@ -97,7 +97,7 @@ def test_stub_declares_real_bases_for_inherited_members():
 
 
 def test_pep604_union_field_renders_as_union_not_uniontype():
-    from myconf import MyConf
+    from hintconf import MyConf
 
     class C(MyConf):
         maybe: int | None = None
@@ -110,7 +110,7 @@ def test_pep604_union_field_renders_as_union_not_uniontype():
 def test_literal_and_annotated_fields_render_valid_stub():
     from typing import Annotated, Literal
 
-    from myconf import MyConf
+    from hintconf import MyConf
 
     class C(MyConf):
         mode: Literal["a", "b"] = "a"

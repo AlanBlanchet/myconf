@@ -1,5 +1,5 @@
-from myconf import F, MyConf
-from myconf.core import Info
+from hintconf import F, MyConf
+from hintconf.core import Info
 
 
 def test_computed_field_excluded_from_init_still_works():
@@ -48,7 +48,7 @@ def test_set_in_init_false_with_value_becomes_class_default():
 
 
 def test_set_in_init_false_excluded_from_stub():
-    from myconf import stub_for_class
+    from hintconf import stub_for_class
 
     class C(MyConf):
         x: int = 1
