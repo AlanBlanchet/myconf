@@ -10,6 +10,7 @@ import inspect
 from functools import wraps
 
 _RAW_VALUE_METHODS = frozenset({"parse", "accepts", "most_specific"})
+_COERCED_DUNDERS = frozenset({"__call__"})
 
 
 def wrap_method_coercion(cls):
@@ -20,17 +21,29 @@ def wrap_method_coercion(cls):
     which case the override is coerced like any other user method). The
     coercion/dispatch hooks (parse/accepts/most_specific) are skipped: they
     receive raw, not-yet-coerced values by contract — coercing parse()'s own
-    argument would recurse through parse() forever."""
+    argument would recurse through parse() forever. Dunders are framework
+    machinery and skipped too, except __call__: a callable config is plain
+    user behaviour and wants its arguments coerced like any other method."""
     for name, attr in list(cls.__dict__.items()):
-        if name.startswith("__") or name in _RAW_VALUE_METHODS:
+        if name in _RAW_VALUE_METHODS or (
+            name.startswith("__") and name not in _COERCED_DUNDERS
+        ):
             continue
         func, rewrap = _unwrap(attr)
         if func is None:
             continue
-        params, returns = _annotations(func)
-        if not params and returns is None:
-            continue
-        setattr(cls, name, rewrap(_coercing(func, params, returns)))
+        coerced = coerce_signature(func)
+        if coerced is not func:
+            setattr(cls, name, rewrap(coerced))
+
+
+def coerce_signature(func):
+    """Wrap func so annotated arguments and return value coerce; func as-is
+    when nothing is annotated."""
+    params, returns = _annotations(func)
+    if not params and returns is None:
+        return func
+    return _coercing(func, params, returns)
 
 
 def _unwrap(attr):

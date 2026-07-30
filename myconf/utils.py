@@ -1,11 +1,13 @@
 """Utility functions for MyConf"""
 
+import inspect
 import types
 from typing import ClassVar, Union
 
 from .constants import MYCONF_PROPERTIES_ATTR
 
 UNION_ORIGINS = (Union, types.UnionType)
+VAR_KINDS = (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
 
 
 def is_class_var(annotation):
@@ -18,6 +20,33 @@ def is_class_var(annotation):
 def is_myconf_class(cls):
     """Check if a class is a MyConf class"""
     return hasattr(cls, MYCONF_PROPERTIES_ATTR)
+
+
+def named_params(func):
+    """(name, parameter) pairs func actually binds by name.
+
+    self and the catch-alls (*args / **kwargs) are dropped: a foreign base
+    declaring them names no parameter, so it must claim no argument either."""
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return []
+    return [
+        (name, param)
+        for name, param in params.items()
+        if name != "self" and param.kind not in VAR_KINDS
+    ]
+
+
+def subclasses(cls):
+    """cls and every subclass of it, recursively"""
+    seen, stack = {}, [cls]
+    while stack:
+        klass = stack.pop()
+        if klass not in seen:
+            seen[klass] = None
+            stack.extend(klass.__subclasses__())
+    return list(seen)
 
 
 def ordered_property_names(cls):

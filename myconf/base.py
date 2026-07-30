@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Self
 from .constants import JSON_INDENT
-from .utils import is_class_var, is_myconf_class, ordered_property_names
+from .utils import is_class_var, is_myconf_class, ordered_property_names, subclasses
 
 
 def _to_config(value):
@@ -165,6 +165,7 @@ class MyConf:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
+        from .blanket import Blanket
         from .init_generation import generate_init
         from .methods import wrap_method_coercion
         from .property_processing import setup_myconf_properties
@@ -173,9 +174,31 @@ class MyConf:
         generate_init(cls)
         _process_classvar_type_conversion(cls)
         wrap_method_coercion(cls)
+        Blanket.install_all(cls)
+
+    def __getattr__(self, name):
+        """Resolve a parameterized blanket impl, or refuse naming the bound.
+
+        Plain blanket impls live on the class itself, so they never reach
+        here; a foreign base's own hook (nn.Module's) still does."""
+        from .blanket import Blanket
+
+        if not name.startswith("_"):
+            impl = Blanket.resolve(type(self), self, name)
+            if impl is not None:
+                return impl
+        inherited = getattr(super(), "__getattr__", None)
+        if inherited is not None:
+            return inherited(name)
+        raise AttributeError(
+            f"{type(self).__name__!r} object has no attribute {name!r}"
+        )
 
     def __setattr__(self, name, value):
-        """Custom __setattr__ for MyConf instances"""
+        """Coerce a field to its annotation, then store it through the MRO.
+
+        Parsing is myconf's job, storing stays the foreign base's: a value it
+        tracks (an nn.Module child) must still be tracked once parsed."""
         from .type_conversion import _format
 
         cls = self.__class__
@@ -189,15 +212,12 @@ class MyConf:
             and not name.startswith("_")  # Never process private attributes
         ):
             info = cls._myconf_properties[name]
-            coerced = _format(value, info.annotation)
+            value = _format(value, info.annotation)
             validate = getattr(info, "validate", None)
-            if validate is not None and not validate(coerced):
-                raise ValueError(f"Invalid value for {name!r}: {coerced!r}")
-            object.__setattr__(self, name, coerced)
-        else:
-            # For everything else, use object.__setattr__
-            # This lets PyTorch and other parent classes handle their own logic
-            object.__setattr__(self, name, value)
+            if validate is not None and not validate(value):
+                raise ValueError(f"Invalid value for {name!r}: {value!r}")
+
+        super().__setattr__(name, value)
 
     def __str__(self, indent=0):
         """Custom __str__ for MyConf instances with proper indentation"""
@@ -465,16 +485,7 @@ class MyConf:
     @classmethod
     def _resolve(cls, name):
         """Find cls or a subclass (recursively) whose __name__ matches name"""
-        seen, stack = set(), [cls]
-        while stack:
-            klass = stack.pop()
-            if klass in seen:
-                continue
-            seen.add(klass)
-            if klass.__name__ == name:
-                return klass
-            stack.extend(klass.__subclasses__())
-        return None
+        return next((k for k in subclasses(cls) if k.__name__ == name), None)
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source, handler):
