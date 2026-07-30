@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Self
 from .constants import JSON_INDENT
-from .utils import is_class_var, is_myconf_class, ordered_property_names, subclasses
+from .utils import is_class_var, is_hintconf_class, ordered_property_names, subclasses
 
 
 def _to_config(value):
@@ -128,7 +128,7 @@ def _is_parent_handled_property_setattr(cls, prop_name):
     for base in cls.__mro__[1:]:  # Skip self
         if (
             base.__name__ != "MyConf"
-            and not is_myconf_class(base)
+            and not is_hintconf_class(base)
             and hasattr(base, "__init__")
             and base.__init__ is not object.__init__
         ):
@@ -168,9 +168,9 @@ class MyConf:
         from .blanket import Blanket
         from .init_generation import generate_init
         from .methods import wrap_method_coercion
-        from .property_processing import setup_myconf_properties
+        from .property_processing import setup_hintconf_properties
 
-        setup_myconf_properties(cls)
+        setup_hintconf_properties(cls)
         generate_init(cls)
         _process_classvar_type_conversion(cls)
         wrap_method_coercion(cls)
@@ -207,7 +207,7 @@ class MyConf:
     def __setattr__(self, name, value):
         """Coerce a field to its annotation, then store it through the MRO.
 
-        Parsing is myconf's job, storing stays the foreign base's: a value it
+        Parsing is hintconf's job, storing stays the foreign base's: a value it
         tracks (an nn.Module child) must still be tracked once parsed."""
         from .type_conversion import _format
 
@@ -215,13 +215,13 @@ class MyConf:
 
         # Only process MyConf properties, let everything else go through object.__setattr__
         if (
-            hasattr(cls, "_myconf_properties")
-            and name in cls._myconf_properties
+            hasattr(cls, "_hintconf_properties")
+            and name in cls._hintconf_properties
             and not getattr(self, "_in_parent_init", False)
             and not _is_parent_handled_property_setattr(cls, name)
             and not name.startswith("_")  # Never process private attributes
         ):
-            info = cls._myconf_properties[name]
+            info = cls._hintconf_properties[name]
             value = _format(value, info.annotation)
             validate = getattr(info, "validate", None)
             if validate is not None and not validate(value):
@@ -298,14 +298,14 @@ class MyConf:
                 attr = getattr(self.__class__, k)
                 if callable(attr) and not isinstance(attr, property):
                     # Check if this is an F() function vs regular method
-                    if k in self._myconf_properties:
-                        info = self._myconf_properties[k]
+                    if k in self._hintconf_properties:
+                        info = self._hintconf_properties[k]
                         if not (hasattr(info, "fn") and info.fn is not None):
                             continue  # Skip regular methods
                     else:
                         continue  # Skip regular methods
 
-            info = self._myconf_properties[k]
+            info = self._hintconf_properties[k]
 
             # Check if this is a lazy property that hasn't been computed yet
             if hasattr(info, "on_use") and info.on_use:
@@ -368,10 +368,10 @@ class MyConf:
             if hasattr(self, param_name):
                 value = getattr(self, param_name)
             elif (
-                hasattr(self, "_myconf_properties")
-                and param_name in self._myconf_properties
+                hasattr(self, "_hintconf_properties")
+                and param_name in self._hintconf_properties
             ):
-                prop_info = self._myconf_properties[param_name]
+                prop_info = self._hintconf_properties[param_name]
                 if hasattr(prop_info, "fn") and prop_info.fn is not None:
                     # For function-based properties, check if it's lazy (on_use=True)
                     if hasattr(prop_info, "on_use") and prop_info.on_use:
@@ -409,13 +409,13 @@ class MyConf:
 
         # Check if any value contains newlines (indicating nested objects) OR if we have MyConf objects
         has_nested = any("\n" in str(value) for value in params.values())
-        has_myconf = any(
+        has_hintconf = any(
             isinstance(value, str) and "(" in str(value) and ")" in str(value)
             for value in params.values()
         )  # Detect MyConf string representations
 
         # Force multi-line format if we have nested objects or if there are many parameters
-        should_use_multiline = has_nested or has_myconf or len(params) > 3
+        should_use_multiline = has_nested or has_hintconf or len(params) > 3
 
         if not should_use_multiline:
             # Single line format for simple objects
@@ -526,7 +526,7 @@ class MyConf:
         """Get configuration dictionary for MyConf instance"""
         conf = {}
         for k in ordered_property_names(self.__class__):
-            info = self._myconf_properties[k]
+            info = self._hintconf_properties[k]
 
             if getattr(info, "on_use", False):
                 computed_attr = f"_computed_{k}"
@@ -682,30 +682,30 @@ def _get_comparison_value(item):
     if isinstance(item, MyConf):
         # For list-like MyConf objects, compare both the list contents AND the MyConf properties
         if isinstance(item, list):
-            myconf_props = _get_myconf_properties_for_comparison(item)
+            hintconf_props = _get_hintconf_properties_for_comparison(item)
             list_contents = []
             for list_item in item:
                 list_contents.append(_get_comparison_value(list_item))
             return {
-                "__myconf_properties__": myconf_props,
+                "__hintconf_properties__": hintconf_props,
                 "__list_contents__": list_contents,
             }
         else:
-            return _get_myconf_properties_for_comparison(item)
+            return _get_hintconf_properties_for_comparison(item)
     else:
         # For non-MyConf items, use string representation
         return str(item)
 
 
-def _get_myconf_properties_for_comparison(obj):
+def _get_hintconf_properties_for_comparison(obj):
     """Get all relevant MyConf properties for comparison, including defaults"""
-    if not hasattr(obj, "_myconf_properties"):
+    if not hasattr(obj, "_hintconf_properties"):
         return {}
 
     comparison_dict = {}
 
     for k in ordered_property_names(obj.__class__):
-        info = obj._myconf_properties[k]
+        info = obj._hintconf_properties[k]
 
         # Get the actual value for comparison
         if hasattr(obj, k):
@@ -726,13 +726,13 @@ def _get_myconf_properties_for_comparison(obj):
 
         # Process value for comparison
         if isinstance(value, MyConf):
-            comparison_dict[k] = _get_myconf_properties_for_comparison(value)
+            comparison_dict[k] = _get_hintconf_properties_for_comparison(value)
         elif isinstance(value, list):
             # Recursively process lists
             processed_list = []
             for item in value:
                 if isinstance(item, MyConf):
-                    processed_list.append(_get_myconf_properties_for_comparison(item))
+                    processed_list.append(_get_hintconf_properties_for_comparison(item))
                 else:
                     processed_list.append(item)
             comparison_dict[k] = processed_list
@@ -741,7 +741,7 @@ def _get_myconf_properties_for_comparison(obj):
             processed_dict = {}
             for dict_k, dict_v in value.items():
                 if isinstance(dict_v, MyConf):
-                    processed_dict[dict_k] = _get_myconf_properties_for_comparison(
+                    processed_dict[dict_k] = _get_hintconf_properties_for_comparison(
                         dict_v
                     )
                 else:
@@ -809,19 +809,19 @@ def _raise_class_not_found_error(class_name):
 
 def _create_from_config(target_cls, config):
     """Create instance with list-to-dict transformation for complex objects"""
-    if not hasattr(target_cls, "_myconf_properties"):
+    if not hasattr(target_cls, "_hintconf_properties"):
         return target_cls(**config)
 
     transformed_config = {}
 
-    for prop_name, prop_info in target_cls._myconf_properties.items():
+    for prop_name, prop_info in target_cls._hintconf_properties.items():
         if prop_name in config:
             value = config[prop_name]
 
             if isinstance(value, list) and hasattr(prop_info, "annotation"):
                 annotation = prop_info.annotation
                 if hasattr(annotation, "__origin__") or (
-                    hasattr(annotation, "__class__") and _is_myconf_subclass(annotation)
+                    hasattr(annotation, "__class__") and _is_hintconf_subclass(annotation)
                 ):
                     transformed_config[prop_name] = _transform_list_to_dict(
                         value, annotation, target_cls
@@ -836,7 +836,7 @@ def _create_from_config(target_cls, config):
     return target_cls(**transformed_config)
 
 
-def _is_myconf_subclass(annotation):
+def _is_hintconf_subclass(annotation):
     """Check if annotation is a MyConf subclass"""
     try:
         return issubclass(annotation, MyConf)
@@ -856,8 +856,8 @@ def _transform_list_to_dict(value_list, annotation, target_cls):
         if isinstance(dict_value_type, type) and issubclass(dict_value_type, MyConf):
             return {k: dict_value_type.from_config(v) for k, v in value_list.items()}
 
-    if hasattr(annotation, "_myconf_properties"):
-        param_names = list(annotation._myconf_properties.keys())
+    if hasattr(annotation, "_hintconf_properties"):
+        param_names = list(annotation._hintconf_properties.keys())
         return {
             param_names[i]: value_list[i]
             for i in range(min(len(value_list), len(param_names)))

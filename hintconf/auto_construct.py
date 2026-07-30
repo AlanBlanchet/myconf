@@ -8,7 +8,7 @@ automatically constructing the objects when needed.
 import inspect
 from typing import get_type_hints, Optional
 from functools import wraps
-from .utils import is_myconf_class
+from .utils import is_hintconf_class
 
 
 def auto_construct(func):
@@ -32,22 +32,22 @@ def auto_construct(func):
     type_hints = get_type_hints(func)
 
     # Identify MyConf parameters
-    myconf_params = {}
+    hintconf_params = {}
     for param_name, param in sig.parameters.items():
         if param_name in type_hints:
             param_type = type_hints[param_name]
-            if is_myconf_class(param_type):
-                myconf_params[param_name] = param_type
+            if is_hintconf_class(param_type):
+                hintconf_params[param_name] = param_type
 
     @wraps(func)
     def wrapper(*args, **kwargs):
-        if not myconf_params:
+        if not hintconf_params:
             # No MyConf parameters, call function normally
             return func(*args, **kwargs)
 
         # Separate regular function arguments from MyConf construction arguments
         regular_args = {}
-        myconf_construction_kwargs = {}
+        hintconf_construction_kwargs = {}
 
         # First, bind positional arguments to the original signature
         try:
@@ -59,22 +59,22 @@ def auto_construct(func):
             pass
 
         # Collect all expected property names from MyConf classes
-        all_myconf_properties = set()
-        for param_name, param_type in myconf_params.items():
-            if hasattr(param_type, "_myconf_properties"):
-                properties = param_type._myconf_properties.keys()
+        all_hintconf_properties = set()
+        for param_name, param_type in hintconf_params.items():
+            if hasattr(param_type, "_hintconf_properties"):
+                properties = param_type._hintconf_properties.keys()
             else:
                 properties = get_type_hints(param_type).keys()
-            all_myconf_properties.update(properties)
+            all_hintconf_properties.update(properties)
 
         # Separate kwargs into regular function args and MyConf property args
         for key, value in kwargs.items():
             if key in sig.parameters:
                 # This is a regular function parameter
                 regular_args[key] = value
-            elif key in all_myconf_properties:
+            elif key in all_hintconf_properties:
                 # This is a MyConf property argument
-                myconf_construction_kwargs[key] = value
+                hintconf_construction_kwargs[key] = value
             else:
                 # Unknown argument, pass through as regular
                 regular_args[key] = value
@@ -83,7 +83,7 @@ def auto_construct(func):
         final_kwargs = {}
         objects_to_construct = {}
 
-        for param_name, param_type in myconf_params.items():
+        for param_name, param_type in hintconf_params.items():
             if param_name in regular_args:
                 value = regular_args[param_name]
                 if isinstance(value, param_type):
@@ -102,12 +102,12 @@ def auto_construct(func):
 
         # Add any other regular arguments that aren't MyConf parameters
         for param_name, value in regular_args.items():
-            if param_name not in myconf_params:
+            if param_name not in hintconf_params:
                 final_kwargs[param_name] = value
 
         # Construct missing MyConf objects
-        constructed_objects = _construct_myconf_objects(
-            objects_to_construct, myconf_construction_kwargs, myconf_params
+        constructed_objects = _construct_hintconf_objects(
+            objects_to_construct, hintconf_construction_kwargs, hintconf_params
         )
 
         # Merge constructed objects
@@ -117,12 +117,12 @@ def auto_construct(func):
         return func(**final_kwargs)
 
     # Update wrapper signature to show flattened parameters
-    wrapper.__signature__ = _create_flattened_signature(func, sig, myconf_params)
+    wrapper.__signature__ = _create_flattened_signature(func, sig, hintconf_params)
 
     return wrapper
 
 
-def _construct_myconf_objects(construction_args, unused_kwargs, myconf_params):
+def _construct_hintconf_objects(construction_args, unused_kwargs, hintconf_params):
     """Construct MyConf objects from available arguments"""
     constructed = {}
     remaining_kwargs = unused_kwargs.copy()
@@ -131,8 +131,8 @@ def _construct_myconf_objects(construction_args, unused_kwargs, myconf_params):
         # Get the properties that this MyConf type expects
         try:
             # Get all properties from the MyConf class
-            if hasattr(param_type, "_myconf_properties"):
-                expected_props = param_type._myconf_properties
+            if hasattr(param_type, "_hintconf_properties"):
+                expected_props = param_type._hintconf_properties
             else:
                 # Fallback: use type annotations
                 expected_props = get_type_hints(param_type)
@@ -164,7 +164,7 @@ def _construct_myconf_objects(construction_args, unused_kwargs, myconf_params):
     return constructed
 
 
-def _create_flattened_signature(func, original_sig, myconf_params):
+def _create_flattened_signature(func, original_sig, hintconf_params):
     """Create a new signature that shows both MyConf objects and their flattened parameters"""
     import inspect
 
@@ -180,8 +180,8 @@ def _create_flattened_signature(func, original_sig, myconf_params):
         keyword_only_params.append(param)
 
     for param_name, param in original_sig.parameters.items():
-        if param_name in myconf_params:
-            myconf_type = myconf_params[param_name]
+        if param_name in hintconf_params:
+            hintconf_type = hintconf_params[param_name]
 
             # Make the original MyConf parameter optional and keyword-only
             _add_kw(
@@ -189,13 +189,13 @@ def _create_flattened_signature(func, original_sig, myconf_params):
                     name=param_name,
                     kind=inspect.Parameter.KEYWORD_ONLY,
                     default=None,
-                    annotation=Optional[myconf_type],
+                    annotation=Optional[hintconf_type],
                 )
             )
 
             # Add flattened parameters from the MyConf class
-            if hasattr(myconf_type, "_myconf_properties"):
-                for prop_name, prop_info in myconf_type._myconf_properties.items():
+            if hasattr(hintconf_type, "_hintconf_properties"):
+                for prop_name, prop_info in hintconf_type._hintconf_properties.items():
                     if prop_name.startswith("_") or prop_name in ("args", "kwargs"):
                         continue
 
@@ -244,12 +244,12 @@ def _create_flattened_signature(func, original_sig, myconf_params):
 # Convenience function for explicit construction
 def construct_from_kwargs(cls, kwargs_dict):
     """Explicitly construct a MyConf object from a dictionary of kwargs"""
-    if not is_myconf_class(cls):
+    if not is_hintconf_class(cls):
         raise ValueError(f"{cls} is not a MyConf class")
 
     # Get expected properties
-    if hasattr(cls, "_myconf_properties"):
-        expected_props = cls._myconf_properties
+    if hasattr(cls, "_hintconf_properties"):
+        expected_props = cls._hintconf_properties
     else:
         expected_props = get_type_hints(cls)
 

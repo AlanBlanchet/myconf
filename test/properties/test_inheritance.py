@@ -1,4 +1,4 @@
-from myconf import F
+from hintconf import F
 from test.conftest import ChildClass, FBaseClass, FChildClass
 
 

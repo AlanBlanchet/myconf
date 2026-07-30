@@ -1,5 +1,5 @@
 [project]
-name = "myconf"
+name = "hintconf"
 version = "0.1.0"
 description = "A generic, type-hint-driven configuration framework (a Pydantic alternative)"
 readme = "README.md"
@@ -20,15 +20,15 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/AlanBlanchet/myconf"
-Issues = "https://github.com/AlanBlanchet/myconf/issues"
+Homepage = "https://github.com/AlanBlanchet/hintconf"
+Issues = "https://github.com/AlanBlanchet/hintconf/issues"
 
 [project.optional-dependencies]
 torch = ["torch>=2.2.0"]
 pydantic = ["pydantic>=2.11.5"]
 
 [project.scripts]
-myconf-stubs = "myconf.stubs:main"
+hintconf-stubs = "hintconf.stubs:main"
 
 [dependency-groups]
 dev = [
@@ -47,4 +47,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["myconf"]
+packages = ["hintconf"]

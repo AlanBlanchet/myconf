@@ -2,7 +2,7 @@ from typing import Optional, Union
 
 import pytest
 
-from myconf import MyConf
+from hintconf import MyConf
 
 
 class Cfg(MyConf):
@@ -62,7 +62,7 @@ def test_list_and_dict_combinations_coerce_elements():
     assert table == {"a": 3}
 
 
-def test_optional_list_of_myconf_combination():
+def test_optional_list_of_hintconf_combination():
     class Leaf(MyConf):
         v: int = 0
 

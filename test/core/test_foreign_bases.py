@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from myconf import MyConf
+from hintconf import MyConf
 
 
 class Connection:

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from myconf import F, MyConf
+from hintconf import F, MyConf
 
 
 def test_field_coercion_example():

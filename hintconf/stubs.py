@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, get_args, get_origin
 
 from .init_generation import _handwritten_init
-from .utils import UNION_ORIGINS, is_myconf_class, ordered_property_names
+from .utils import UNION_ORIGINS, is_hintconf_class, ordered_property_names
 
 
 def _public_module(cls):
@@ -29,7 +29,7 @@ def _public_module(cls):
 
 
 def _init_params(cls):
-    props = getattr(cls, "_myconf_properties", {})
+    props = getattr(cls, "_hintconf_properties", {})
     names = [
         k
         for k in ordered_property_names(cls)
@@ -95,7 +95,7 @@ def _render_param(annot, module, imports):
     if hasattr(annot, "__metadata__"):
         annot = annot.__origin__
     if isinstance(annot, type):
-        if is_myconf_class(annot):
+        if is_hintconf_class(annot):
             imports.add(("typing", "Union"))
             return f"Union[{_ref(annot, module, imports)}, str, dict, list, tuple]"
         if (annot in _SCALAR_FROM_STR or _is_pathlike(annot)) and annot is not str:
@@ -228,7 +228,7 @@ def generate_stub(module):
         obj
         for obj in vars(module).values()
         if isinstance(obj, type)
-        and is_myconf_class(obj)
+        and is_hintconf_class(obj)
         and obj.__module__ == module.__name__
     ]
 

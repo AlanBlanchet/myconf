@@ -12,7 +12,7 @@ missing a bound is refused by name, so an unmet requirement never reads like a
 typo.
 
 Type-level visibility (`hasattr(DETR, "detect_realtime")`) is a statement about
-the type, so a plain impl is installed on the class itself. myconf cannot reach
+the type, so a plain impl is installed on the class itself. hintconf cannot reach
 for a metaclass hook to do it: MyConf must stay combinable with foreign
 metaclasses (torch.Tensor, ABC), and adding one of its own makes every such
 combination a metaclass conflict. Parameterized impls cannot be enumerated, so

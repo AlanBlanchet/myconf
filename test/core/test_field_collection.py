@@ -1,6 +1,6 @@
 import pytest
 
-from myconf import F, MyConf
+from hintconf import F, MyConf
 
 
 class Root(MyConf):
@@ -55,7 +55,7 @@ def test_annotationless_leaf_collects_fields_of_its_whole_mro():
 
     s = Student(anchor=2)
     assert (s.run_device, s.anchor, s.n_layer) == ("cpu", 2, 1)
-    assert set(Student._myconf_properties) >= {"run_device", "anchor", "n_layer"}
+    assert set(Student._hintconf_properties) >= {"run_device", "anchor", "n_layer"}
 
 
 def test_annotationless_leaf_does_not_share_parent_property_dict():
@@ -65,4 +65,4 @@ def test_annotationless_leaf_does_not_share_parent_property_dict():
     class Leaf(Base):
         pass
 
-    assert Leaf._myconf_properties is not Base._myconf_properties
+    assert Leaf._hintconf_properties is not Base._hintconf_properties

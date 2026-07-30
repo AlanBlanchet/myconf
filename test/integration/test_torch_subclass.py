@@ -2,7 +2,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from myconf import MyConf
+from hintconf import MyConf
 
 
 def test_subclassing_torch_tensor_has_no_metaclass_conflict():
@@ -40,7 +40,7 @@ def test_tensor_subclass_takes_config_via_tiny_new():
 def test_stub_for_tensor_subclass_is_valid_and_rich():
     import ast
 
-    from myconf import stub_for_class
+    from hintconf import stub_for_class
 
     class Dataset(MyConf):
         name: str = ""

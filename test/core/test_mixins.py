@@ -1,7 +1,7 @@
-from myconf import MyConf
+from hintconf import MyConf
 
 
-def test_multiple_myconf_mixins_merge_and_coerce_fields():
+def test_multiple_hintconf_mixins_merge_and_coerce_fields():
     class HasName(MyConf):
         name: str = "x"
 

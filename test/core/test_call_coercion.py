@@ -1,4 +1,4 @@
-from myconf import MyConf
+from hintconf import MyConf
 
 
 class Modality(MyConf):

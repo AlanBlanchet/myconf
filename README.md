@@ -1,4 +1,4 @@
-<h1 align="center">myconf</h1>
+<h1 align="center">hintconf</h1>
 
 <p align="center">
   <b>The type hint is the parser.</b><br>
@@ -6,18 +6,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AlanBlanchet/myconf/actions/workflows/test.yml"><img alt="tests" src="https://github.com/AlanBlanchet/myconf/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://github.com/AlanBlanchet/hintconf/actions/workflows/test.yml"><img alt="tests" src="https://github.com/AlanBlanchet/hintconf/actions/workflows/test.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue">
   <img alt="dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-brightgreen">
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
-You declare fields as type hints. myconf generates the constructor, coerces every value to
+You declare fields as type hints. hintconf generates the constructor, coerces every value to
 its annotated type, and stays out of your way — your classes can override anything and
 inherit from any other library's classes.
 
 ```python
-from myconf import MyConf
+from hintconf import MyConf
 
 class TrainConfig(MyConf):
     epochs: int = 10
@@ -28,22 +28,23 @@ cfg = TrainConfig(epochs="50")     # strings coerce to the annotated type
 assert cfg.epochs == 50 and isinstance(cfg.epochs, int)
 ```
 
-That much every config library does. The difference is where it stops: in myconf the
+That much every config library does. The difference is where it stops: in hintconf the
 annotation parses **method arguments and `__call__` too**, the class carries **no metaclass**
 so it composes with `torch.Tensor` and `ABC`, and a **string resolves to a subclass by name**
 with no registry to maintain.
 
 ```bash
-uv add git+https://github.com/AlanBlanchet/myconf
-pip install git+https://github.com/AlanBlanchet/myconf
+uv add git+https://github.com/AlanBlanchet/hintconf
+pip install git+https://github.com/AlanBlanchet/hintconf
 ```
 
-Zero runtime dependencies — `import myconf` loads nothing outside the standard library, and
+Zero runtime dependencies — `import hintconf` loads nothing outside the standard library, and
 CI asserts it. Python 3.11+. `torch` and `pydantic` are optional extras, used only for
 interop.
 
-> Not on PyPI: the name `myconf` there belongs to an unrelated project, so install from the
-> repository. Pin a commit or tag for reproducible builds.
+> Not published to PyPI yet — install from the repository, and pin a commit or tag for
+> reproducible builds. The name `hintconf` is free on PyPI; the project was previously
+> called `myconf`, which collides with an unrelated package of that name.
 
 ## What it does
 
@@ -60,14 +61,14 @@ interop.
 | [Discovery](#discovery--no-hardcoding) | `discover("pkg.models")` — no manual registry, no `@register` |
 | [Serialization](#serialization) | `config()` / `save` / `load`, recursive |
 | [Pydantic interop](#pydantic-interop-no-subclassing) | Usable as a pydantic v2 field type / FastAPI model without inheriting `BaseModel` |
-| [Generated stubs](#ide-support--generated-stubs) | `myconf-stubs` emits `.pyi` so the IDE sees the generated constructor |
+| [Generated stubs](#ide-support--generated-stubs) | `hintconf-stubs` emits `.pyi` so the IDE sees the generated constructor |
 
 ## Why not just pydantic / dataclasses / attrs
 
-They solve a different half of the problem, and myconf does not try to replace pydantic's
+They solve a different half of the problem, and hintconf does not try to replace pydantic's
 validation ecosystem. The trade is explicit:
 
-| | myconf | pydantic v2 | dataclasses | attrs |
+| | hintconf | pydantic v2 | dataclasses | attrs |
 | --- | --- | --- | --- | --- |
 | Field coercion from the annotation | yes | yes | no | per-field `converter` |
 | Method arguments coerced | every method + `__call__` | opt-in `@validate_call` | no | no |
@@ -77,13 +78,13 @@ validation ecosystem. The trade is explicit:
 | Runtime dependencies | **0** | `pydantic-core` | stdlib | 0 |
 | Validation ecosystem, raw speed | small, pure Python | large, Rust core | — | mature |
 
-Reach for pydantic when you are validating untrusted data at an API edge. Reach for myconf
+Reach for pydantic when you are validating untrusted data at an API edge. Reach for hintconf
 when *your own class tree* should be type-driven — and especially when those classes must
 also inherit from something else.
 
 ## Stats
 
-Measured on this repo at the current commit (`uv run pytest`, `--cov=myconf`, `wc -l`):
+Measured on this repo at the current commit (`uv run pytest`, `--cov=hintconf`, `wc -l`):
 
 | Metric | Value |
 | --- | --- |
@@ -99,7 +100,7 @@ Measured on this repo at the current commit (`uv run pytest`, `--cov=myconf`, `w
 ## Built for agent-written code
 
 Most config libraries were designed before an LLM was the thing filling in the config.
-myconf happens to land well there, for reasons that are structural rather than marketing:
+hintconf happens to land well there, for reasons that are structural rather than marketing:
 
 **An agent emits strings and JSON. `parse()` is the one place that becomes typed objects.**
 No adapter layer, no `model_validate` ceremony, no `isinstance` ladder:
@@ -114,7 +115,7 @@ trainer.fit(data="imagenet-1k", epochs="10") # method arguments coerce on the wa
 the validator. There is no `Field(...)` vs `Annotated` vs `model_config` decision to get
 subtly wrong, and fewer degrees of freedom is exactly what keeps generated code correct.
 
-**The IDE tells the agent the truth.** `myconf-stubs` writes `.pyi` files carrying the
+**The IDE tells the agent the truth.** `hintconf-stubs` writes `.pyi` files carrying the
 *generated* constructor, so an agent's language server sees real signatures instead of
 `**kwargs` — including the argument types that accept a name string.
 
@@ -135,7 +136,7 @@ subtly wrong, and fewer degrees of freedom is exactly what keeps generated code 
 - **Mixes into any base class.** No custom metaclass, so there is *no metaclass conflict*
   with `torch.Tensor`, `ABC`, ORMs, etc. `MyConf` is a clean cooperative mixin.
 - **Override anything.** Define your own `__init__`, `__new__`, methods, or dunders and
-  myconf respects them.
+  hintconf respects them.
 - **One coercion hook.** `parse()` is the single place all construction flows through.
   Override it to control how *any* value becomes an instance.
 - **No hardcoding.** Name resolution and discovery use the class tree (`__subclasses__`),
@@ -147,7 +148,7 @@ subtly wrong, and fewer degrees of freedom is exactly what keeps generated code 
 
 ```python
 from pathlib import Path
-from myconf import MyConf
+from hintconf import MyConf
 
 class Server(MyConf):
     host: str
@@ -189,7 +190,7 @@ assert net.layers[1].units == 16
 `F` declares a field whose value is computed from `self`, or carries extra options.
 
 ```python
-from myconf import MyConf, F
+from hintconf import MyConf, F
 
 class Box(MyConf):
     w: int = 2
@@ -263,7 +264,7 @@ gains the methods. Python's MRO knows exactly the same thing and then throws it 
 combination gets hand-written per class — or never exists. `Blanket` keeps it:
 
 ```python
-from myconf import Blanket
+from hintconf import Blanket
 
 @Blanket.provide("detect_realtime", Detection, Realtime)
 def _(model, frames):
@@ -359,7 +360,7 @@ class Service(MyConf, Connection):      # inherit behavior for free
 
 s = Service(host="api", port=8080, retries=5)
 s.url()        # "api:8080"  (inherited)
-s.retries      # 5           (myconf field, type-converted)
+s.retries      # 5           (hintconf field, type-converted)
 ```
 
 ### Subclassing `torch.Tensor` (or any `__new__`-based type)
@@ -369,7 +370,7 @@ keywords — so most cases need **zero** extra code:
 
 ```python
 import torch
-from myconf import MyConf
+from hintconf import MyConf
 
 class Image(MyConf, torch.Tensor):
     channel_first: bool = True
@@ -435,7 +436,7 @@ Regional(" FR ", region="alps").code    # "fr" — the inherited __init__ still 
 
 Build a type *lattice* where the right subclass is chosen for a given value. Override
 `accepts`; `most_specific` returns the deepest subclass that applies. (Re-tagging the
-instance — e.g. `tensor.as_subclass(...)` — is the caller's job, so torch stays out of myconf.)
+instance — e.g. `tensor.as_subclass(...)` — is the caller's job, so torch stays out of hintconf.)
 
 ```python
 class Shape(MyConf): ...
@@ -458,7 +459,7 @@ Keep each class in its own module; `discover` imports a package's submodules so 
 resolves them by name without any manual registry or `@register`.
 
 ```python
-from myconf import discover
+from hintconf import discover
 
 discover("myproject.models")          # imports every submodule
 Module.parse("ResNet18")              # now resolvable
@@ -481,7 +482,7 @@ FastAPI — without inheriting `BaseModel` (so torch interop and overrides are p
 from pydantic import BaseModel
 
 class Request(BaseModel):
-    cfg: TrainConfig            # validated & coerced via myconf's parse()
+    cfg: TrainConfig            # validated & coerced via hintconf's parse()
 
 Request(cfg={"epochs": 5}).cfg.epochs   # 5
 ```
@@ -491,7 +492,7 @@ Request(cfg={"epochs": 5}).cfg.epochs   # 5
 Because the constructor is generated at runtime, generate a `.pyi` so editors see it:
 
 ```bash
-myconf-stubs path/to/models.py        # writes models.pyi
+hintconf-stubs path/to/models.py        # writes models.pyi
 ```
 
 The generated stub shows, to *external* callers, exactly what coercion accepts:
@@ -505,11 +506,11 @@ The generated stub shows, to *external* callers, exactly what coercion accepts:
 
 The source file stays clean (editors read the real annotations in-file); the `.pyi` only
 shapes what *importers* see. Also available programmatically:
-`from myconf import generate_stub, write_stub, stub_for_class`.
+`from hintconf import generate_stub, write_stub, stub_for_class`.
 
 ---
 
-## Building a domain layer on myconf (recipe)
+## Building a domain layer on hintconf (recipe)
 
 This is the pattern an AI/ML layer (models, datasets, modalities) can follow — note how
 little each concrete class has to write:
@@ -546,7 +547,7 @@ Run the tests with `uv run pytest`.
 
 ## How this repo is developed
 
-myconf is written largely by coding agents, under a loop designed so that "an agent wrote
+hintconf is written largely by coding agents, under a loop designed so that "an agent wrote
 it" is a statement about *throughput*, not about how much you should trust the result. The
 control is not the model — it is the gate around it:
 
@@ -556,7 +557,7 @@ control is not the model — it is the gate around it:
   `CLAUDE.md -> AGENTS.md`, `.github/copilot-instructions.md -> ../AGENTS.md`.
 - **A bug becomes a failing test before it becomes a fix.** The rule is in `AGENTS.md` and
   it is the first thing every iteration does: reproduce in `test/`, watch it fail, then fix.
-- **No issue closes without a regression test naming it.** Issues [#3](https://github.com/AlanBlanchet/myconf/issues/3)–[#6](https://github.com/AlanBlanchet/myconf/issues/6)
+- **No issue closes without a regression test naming it.** Issues [#3](https://github.com/AlanBlanchet/hintconf/issues/3)–[#6](https://github.com/AlanBlanchet/hintconf/issues/6)
   each closed citing the commit and the test that pins the behaviour; the tests outlive the
   conversation that produced them.
 - **One PR per fix, and CI is the referee** — the suite runs on 3.11/3.12/3.13, plus a job
@@ -568,5 +569,5 @@ test, a green suite, a diff you can read. That is what the 170 tests are for.
 
 ## Issues
 
-Found a bug? Please [open an issue](https://github.com/AlanBlanchet/myconf/issues)
+Found a bug? Please [open an issue](https://github.com/AlanBlanchet/hintconf/issues)
 with a minimal `MyConf` repro — the smallest class and call that triggers it.

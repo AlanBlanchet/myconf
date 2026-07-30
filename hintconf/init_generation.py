@@ -1,18 +1,18 @@
 """Init generation logic for MyConf classes"""
 
 from .type_conversion import _format
-from .utils import is_myconf_class, named_params, ordered_property_names
+from .utils import is_hintconf_class, named_params, ordered_property_names
 
 
 def generate_init(cls):
     """Generate an __init__ method for the class based on properties"""
-    if not hasattr(cls, "_myconf_properties"):
+    if not hasattr(cls, "_hintconf_properties"):
         return
 
     if _handwritten_init(cls) is not None:
         return
 
-    properties = cls._myconf_properties
+    properties = cls._hintconf_properties
     _clear_unset_field_attrs(cls, properties)
     parent_params = _extract_parent_init_as_properties(cls.__mro__[1:])
 
@@ -23,7 +23,7 @@ def generate_init(cls):
 
 
 def _handwritten_init(cls):
-    """The nearest __init__ a myconf class in the MRO wrote by hand.
+    """The nearest __init__ a hintconf class in the MRO wrote by hand.
 
     A hand-written __init__ is inherited like any other method: a subclass
     never silently replaces it with a generated one. It binds whatever fields
@@ -32,9 +32,9 @@ def _handwritten_init(cls):
     for klass in cls.__mro__:
         init = klass.__dict__.get("__init__")
         if (
-            is_myconf_class(klass)
+            is_hintconf_class(klass)
             and init is not None
-            and not getattr(init, "__myconf_generated__", False)
+            and not getattr(init, "__hintconf_generated__", False)
         ):
             return init
     return None
@@ -73,7 +73,7 @@ def _create_simple_init(cls):
     def __init__(self, *args, **kwargs):
         bind(self, cls, args, kwargs)
 
-    __init__.__myconf_generated__ = True
+    __init__.__hintconf_generated__ = True
     __init__.__doc__ = _build_init_doc(cls, *_init_plan(cls))
     cls.__init__ = __init__
 
@@ -112,9 +112,9 @@ def _init_plan(cls):
     Fields ordered over the full MRO set (inherited included), with the
     parameters foreign bases name first — the same order the stubs emit.
     Fixed once the class exists, so it is computed once."""
-    plan = cls.__dict__.get("_myconf_init_plan")
+    plan = cls.__dict__.get("_hintconf_init_plan")
     if plan is None:
-        properties = getattr(cls, "_myconf_properties", {})
+        properties = getattr(cls, "_hintconf_properties", {})
         parent_params = _extract_parent_init_as_properties(cls.__mro__[1:])
         names = list(parent_params) + [
             name
@@ -123,7 +123,7 @@ def _init_plan(cls):
             and getattr(properties[name], "set_in_init", True)
         ]
         plan = (names, {**parent_params, **properties})
-        cls._myconf_init_plan = plan
+        cls._hintconf_init_plan = plan
     return plan
 
 
@@ -279,7 +279,7 @@ def _should_process_parent_init(base):
     """Check if we should process this parent's __init__"""
     return (
         base.__name__ != "MyConf"
-        and not is_myconf_class(base)
+        and not is_hintconf_class(base)
         and hasattr(base, "__init__")
         and base.__init__ is not object.__init__
     )

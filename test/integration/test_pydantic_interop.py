@@ -2,7 +2,7 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from myconf import MyConf
+from hintconf import MyConf
 
 
 class Inner(MyConf):
@@ -28,7 +28,7 @@ def test_used_as_field_in_pydantic_model():
     assert req.cfg.n == 9
 
 
-def test_type_adapter_validate_keeps_myconf_coercion():
+def test_type_adapter_validate_keeps_hintconf_coercion():
     from pydantic import TypeAdapter
 
     ta = TypeAdapter(Inner)

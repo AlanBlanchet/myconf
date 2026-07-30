@@ -1,4 +1,4 @@
-from myconf import MyConf, F
+from hintconf import MyConf, F
 
 
 def test_f_property_computation(function_instance):

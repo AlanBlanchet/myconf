@@ -2,7 +2,7 @@
 Tests for auto_construct decorator functionality.
 """
 
-from myconf import MyConf, auto_construct
+from hintconf import MyConf, auto_construct
 
 
 class Data(MyConf):
@@ -157,7 +157,7 @@ def test_signature_preservation():
 
 def test_construct_from_kwargs_utility():
     """Test the construct_from_kwargs utility function"""
-    from myconf import construct_from_kwargs
+    from hintconf import construct_from_kwargs
 
     kwargs = {
         "name": "utility_test",
@@ -173,7 +173,7 @@ def test_construct_from_kwargs_utility():
     assert data.size == 500
 
 
-def test_non_myconf_function():
+def test_non_hintconf_function():
     """Test that non-MyConf functions are unaffected"""
 
     @auto_construct

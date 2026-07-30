@@ -1,6 +1,6 @@
 import pytest
 
-from myconf import F, MyConf
+from hintconf import F, MyConf
 
 
 class Pool(MyConf):
