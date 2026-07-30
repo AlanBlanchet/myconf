@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any, Literal, get_args, get_origin
 
+from .init_generation import _handwritten_init
 from .utils import UNION_ORIGINS, is_myconf_class, ordered_property_names
 
 
@@ -124,7 +125,8 @@ def _annots(func):
         return dict(getattr(func, "__annotations__", {}))
 
 
-def _render_method(name, func, decorator, module, imports):
+def _render_signature(func, module, imports):
+    """The rendered parameter list of func, and its return annotation"""
     sig = inspect.signature(func)
     hints = _annots(func)
     parts, saw_var_pos, star_done = [], False, False
@@ -148,10 +150,14 @@ def _render_method(name, func, decorator, module, imports):
             part += " = ..."
         parts.append(part)
 
-    ret = hints.get("return")
+    return ", ".join(parts), hints.get("return")
+
+
+def _render_method(name, func, decorator, module, imports):
+    params, ret = _render_signature(func, module, imports)
     ret_s = f" -> {_render(ret, module, imports)}" if ret is not None else ""
     lines = [f"    {decorator}"] if decorator else []
-    lines.append(f"    def {name}({', '.join(parts)}){ret_s}: ...")
+    lines.append(f"    def {name}({params}){ret_s}: ...")
     return lines
 
 
@@ -182,14 +188,20 @@ def stub_for_class(cls, module=None, imports=None):
 
     body = [f"    {name}: {_render(annot, module, imports)}" for name, annot in params]
 
-    sig = ", ".join(
-        f"{name}: {_render_param(annot, module, imports)} = ..." for name, annot in params
-    )
-    sig = f"self, {sig}" if sig else "self"
-    doc = inspect.getdoc(cls.__init__)
+    handwritten = _handwritten_init(cls)
+    if handwritten is not None:
+        sig, _ = _render_signature(handwritten, module, imports)
+        doc = handwritten.__doc__
+    else:
+        sig = ", ".join(
+            f"{name}: {_render_param(annot, module, imports)} = ..."
+            for name, annot in params
+        )
+        sig = f"self, {sig}" if sig else "self"
+        doc = inspect.getdoc(cls.__init__)
     if doc:
         body.append(f"    def __init__({sig}) -> None:")
-        body.extend(_doc_block(doc, "        "))
+        body.extend(_doc_block(inspect.cleandoc(doc), "        "))
     else:
         body.append(f"    def __init__({sig}) -> None: ...")
     body.append("    @classmethod")

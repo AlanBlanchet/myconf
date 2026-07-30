@@ -300,6 +300,29 @@ class Custom(MyConf):
 Custom().x          # 10
 ```
 
+…and it is **inherited** like any other method — a subclass never silently replaces it with a
+generated one.
+
+### Value types — normalize, then hand the binding back
+
+A hand-written `__init__` does not have to bind fields by hand. `super().__init__()` *is* the
+generated binder, so a value type normalizes its input and lets the framework do the parsing
+and assignment — including for fields its subclasses add later:
+
+```python
+class Lang(MyConf):
+    code: str = ""
+    def __init__(self, code, **kwargs):
+        super().__init__(code=code.strip().lower(), **kwargs)
+
+Lang(" FR ") == Lang("fr")        # True
+
+class Regional(Lang):
+    region: str = ""
+
+Regional(" FR ", region="alps").code    # "fr" — the inherited __init__ still normalizes
+```
+
 ## Progressive types — `accepts()` / `most_specific()`
 
 Build a type *lattice* where the right subclass is chosen for a given value. Override

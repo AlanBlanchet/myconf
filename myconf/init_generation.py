@@ -9,7 +9,7 @@ def generate_init(cls):
     if not hasattr(cls, "_myconf_properties"):
         return
 
-    if "__init__" in cls.__dict__:
+    if _handwritten_init(cls) is not None:
         return
 
     properties = cls._myconf_properties
@@ -19,7 +19,25 @@ def generate_init(cls):
     if not properties and not parent_params:
         _create_empty_init(cls)
     else:
-        _create_simple_init(cls, properties, parent_params)
+        _create_simple_init(cls)
+
+
+def _handwritten_init(cls):
+    """The nearest __init__ a myconf class in the MRO wrote by hand.
+
+    A hand-written __init__ is inherited like any other method: a subclass
+    never silently replaces it with a generated one. It binds whatever fields
+    it wants — including the ones its subclasses add — by handing the work
+    back through super().__init__()."""
+    for klass in cls.__mro__:
+        init = klass.__dict__.get("__init__")
+        if (
+            is_myconf_class(klass)
+            and init is not None
+            and not getattr(init, "__myconf_generated__", False)
+        ):
+            return init
+    return None
 
 
 def _clear_unset_field_attrs(cls, properties):
@@ -49,51 +67,64 @@ def _create_empty_init(cls):
     cls.__init__ = __init__
 
 
-def _create_simple_init(cls, properties, parent_params):
-    """Create a simple __init__ method where all properties have type annotations"""
-    # Order over the full MRO field set (inherited fields included), then put
-    # foreign-base __init__ params first — same ordering the stubs emit.
-    field_names = [
-        k
-        for k in ordered_property_names(cls)
-        if getattr(properties[k], "set_in_init", True)
-    ]
-    parent_prop_names = list(parent_params.keys())
-    prop_names = parent_prop_names + [
-        p for p in field_names if p not in parent_prop_names
-    ]
-
-    all_properties = {**parent_params, **properties}
+def _create_simple_init(cls):
+    """Create the __init__ of a class that did not write one"""
 
     def __init__(self, *args, **kwargs):
-        # A custom __new__ (e.g. torch.Tensor, list) owns the positional
-        # payload; fields then bind from keywords only, and the positionals
-        # the base names no parameter for still reach its *args.
-        foreign_owns_payload = cls.__new__ is not object.__new__
+        bind(self, cls, args, kwargs)
 
-        # Initialize foreign (non-MyConf) bases. Call each in MRO order until
-        # one cooperates (calls super().__init__), which chains the remainder;
-        # this also drives non-cooperative bases that never call super().
-        if _parent_needs_init(cls.__mro__[1:]):
-            for base in cls.__mro__[1:]:  # Skip self
-                if (
-                    base.__name__ != "MyConf"
-                    and not is_myconf_class(base)
-                    and hasattr(base, "__init__")
-                    and base.__init__ is not object.__init__
-                ):
-                    parent_args, parent_kwargs = _extract_parent_args_for_init(
-                        base, args, kwargs, foreign_owns_payload
-                    )
-                    base.__init__(self, *parent_args, **parent_kwargs)
-                    if _calls_super(base.__init__):
-                        break
-
-        field_args = () if foreign_owns_payload else args
-        _assign_args_to_properties(self, field_args, kwargs, prop_names, all_properties)
-
-    __init__.__doc__ = _build_init_doc(cls, prop_names, all_properties)
+    __init__.__myconf_generated__ = True
+    __init__.__doc__ = _build_init_doc(cls, *_init_plan(cls))
     cls.__init__ = __init__
+
+
+def bind(instance, cls, args, kwargs):
+    """Drive the foreign bases, then assign every declared field.
+
+    The single binding implementation: a generated __init__ is a call to it,
+    and so is MyConf.__init__ — which is how a hand-written __init__ hands the
+    work back to the framework through super().__init__()."""
+    # A custom __new__ (e.g. torch.Tensor, list) owns the positional payload;
+    # fields then bind from keywords only, and the positionals the base names
+    # no parameter for still reach its *args.
+    foreign_owns_payload = cls.__new__ is not object.__new__
+
+    # Call each foreign base in MRO order until one cooperates (calls
+    # super().__init__), which chains the remainder; this also drives
+    # non-cooperative bases that never call super().
+    for base in cls.__mro__[1:]:
+        if _should_process_parent_init(base):
+            parent_args, parent_kwargs = _extract_parent_args_for_init(
+                base, args, kwargs, foreign_owns_payload
+            )
+            base.__init__(instance, *parent_args, **parent_kwargs)
+            if _calls_super(base.__init__):
+                break
+
+    prop_names, properties = _init_plan(cls)
+    field_args = () if foreign_owns_payload else args
+    _assign_args_to_properties(instance, field_args, kwargs, prop_names, properties)
+
+
+def _init_plan(cls):
+    """The init parameter names in order, and the info behind each.
+
+    Fields ordered over the full MRO set (inherited included), with the
+    parameters foreign bases name first — the same order the stubs emit.
+    Fixed once the class exists, so it is computed once."""
+    plan = cls.__dict__.get("_myconf_init_plan")
+    if plan is None:
+        properties = getattr(cls, "_myconf_properties", {})
+        parent_params = _extract_parent_init_as_properties(cls.__mro__[1:])
+        names = list(parent_params) + [
+            name
+            for name in ordered_property_names(cls)
+            if name not in parent_params
+            and getattr(properties[name], "set_in_init", True)
+        ]
+        plan = (names, {**parent_params, **properties})
+        cls._myconf_init_plan = plan
+    return plan
 
 
 def _build_init_doc(cls, prop_names, properties):
@@ -118,19 +149,6 @@ def _calls_super(func):
     """Heuristic: does this __init__ cooperatively chain via super()?"""
     code = getattr(func, "__code__", None)
     return bool(code) and "super" in code.co_names
-
-
-def _parent_needs_init(bases):
-    """Check if any parent class needs initialization"""
-    for base in bases:
-        if (
-            base.__name__ != "MyConf"
-            and not is_myconf_class(base)
-            and hasattr(base, "__init__")
-            and base.__init__ is not object.__init__
-        ):
-            return True
-    return False
 
 
 def _extract_parent_args_for_init(parent_class, args, kwargs, takes_payload):
