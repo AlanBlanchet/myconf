@@ -1,11 +1,20 @@
-# myconf
+<h1 align="center">myconf</h1>
 
-A generic, type-hint-driven configuration framework — a flexible Pydantic alternative
-designed to **mix into anything** with almost no boilerplate.
+<p align="center">
+  <b>The type hint is the parser.</b><br>
+  A configuration framework that mixes into anything — including classes with their own metaclass.
+</p>
 
-You declare fields as type hints; myconf generates the constructor, coerces every value
-to its annotated type, and stays out of your way so your classes can override anything
-and inherit from any other library's classes.
+<p align="center">
+  <a href="https://github.com/AlanBlanchet/myconf/actions/workflows/test.yml"><img alt="tests" src="https://github.com/AlanBlanchet/myconf/actions/workflows/test.yml/badge.svg"></a>
+  <img alt="python" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue">
+  <img alt="dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-brightgreen">
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
+You declare fields as type hints. myconf generates the constructor, coerces every value to
+its annotated type, and stays out of your way — your classes can override anything and
+inherit from any other library's classes.
 
 ```python
 from myconf import MyConf
@@ -18,6 +27,105 @@ class TrainConfig(MyConf):
 cfg = TrainConfig(epochs="50")     # strings coerce to the annotated type
 assert cfg.epochs == 50 and isinstance(cfg.epochs, int)
 ```
+
+That much every config library does. The difference is where it stops: in myconf the
+annotation parses **method arguments and `__call__` too**, the class carries **no metaclass**
+so it composes with `torch.Tensor` and `ABC`, and a **string resolves to a subclass by name**
+with no registry to maintain.
+
+```bash
+uv add git+https://github.com/AlanBlanchet/myconf
+pip install git+https://github.com/AlanBlanchet/myconf
+```
+
+Zero runtime dependencies — `import myconf` loads nothing outside the standard library, and
+CI asserts it. Python 3.11+. `torch` and `pydantic` are optional extras, used only for
+interop.
+
+> Not on PyPI: the name `myconf` there belongs to an unrelated project, so install from the
+> repository. Pin a commit or tag for reproducible builds.
+
+## What it does
+
+| Capability | What it gives you |
+| --- | --- |
+| [Fields & coercion](#fields-defaults-and-coercion) | Annotation drives construction; recursive over `list` / `dict` / `tuple` / nested types |
+| [Computed & lazy fields](#computed-and-lazy-fields--f) | `F(...)` — derived values, `on_use=True` laziness, `validate=`, `set_in_init=False` |
+| [Method coercion](#method-arguments-coerce-too) | Every method, `*args`, `**kwargs`, return values — and `__call__` |
+| [Blanket impls](#blanket-impls--the-method-a-class-earns-from-its-bounds) | Rust's `impl<T: A + B>` for Python — a method every class satisfying the bounds gains |
+| [`parse()`](#parse--polymorphic-construction) | One coercion hook; string → subclass by name, dict → kwargs, list → positional |
+| [Foreign bases](#mixing-into-any-base-class) | Mix into any third-party class, metaclass or not — `torch.Tensor`, `ABC`, ORMs |
+| [Custom `__init__`](#value-types--normalize-then-hand-the-binding-back) | Normalize your input, hand binding back with `super().__init__()` |
+| [Progressive types](#progressive-types--accepts--most_specific) | A type lattice — `most_specific()` picks the deepest subclass that applies |
+| [Discovery](#discovery--no-hardcoding) | `discover("pkg.models")` — no manual registry, no `@register` |
+| [Serialization](#serialization) | `config()` / `save` / `load`, recursive |
+| [Pydantic interop](#pydantic-interop-no-subclassing) | Usable as a pydantic v2 field type / FastAPI model without inheriting `BaseModel` |
+| [Generated stubs](#ide-support--generated-stubs) | `myconf-stubs` emits `.pyi` so the IDE sees the generated constructor |
+
+## Why not just pydantic / dataclasses / attrs
+
+They solve a different half of the problem, and myconf does not try to replace pydantic's
+validation ecosystem. The trade is explicit:
+
+| | myconf | pydantic v2 | dataclasses | attrs |
+| --- | --- | --- | --- | --- |
+| Field coercion from the annotation | yes | yes | no | per-field `converter` |
+| Method arguments coerced | every method + `__call__` | opt-in `@validate_call` | no | no |
+| Composes with a foreign metaclass (`torch.Tensor`, `ABC`) | **yes — no metaclass** | no (`ModelMetaclass` conflicts) | yes | yes |
+| String → subclass by name | built in (`parse`) | write a validator | no | no |
+| Capability from type bounds | `Blanket` | — | — | — |
+| Runtime dependencies | **0** | `pydantic-core` | stdlib | 0 |
+| Validation ecosystem, raw speed | small, pure Python | large, Rust core | — | mature |
+
+Reach for pydantic when you are validating untrusted data at an API edge. Reach for myconf
+when *your own class tree* should be type-driven — and especially when those classes must
+also inherit from something else.
+
+## Stats
+
+Measured on this repo at the current commit (`uv run pytest`, `--cov=myconf`, `wc -l`):
+
+| Metric | Value |
+| --- | --- |
+| Source | 2,282 lines across 14 modules |
+| Tests | 2,201 lines, 29 files, **170 tests** |
+| Test-to-source ratio | 0.96 lines of test per line of source |
+| Line coverage | 71% overall — core machinery 92–100% (`property_processing` 100%, `blanket` 97%, `methods` 94%, `init_generation` 92%); the remainder is display/formatting code in `base.py` |
+| Runtime dependencies | **0** — CI asserts no third-party module is imported |
+| Install footprint | 1 package |
+| Python | 3.11 · 3.12 · 3.13, all tested in CI |
+| Public API | 9 exported names |
+
+## Built for agent-written code
+
+Most config libraries were designed before an LLM was the thing filling in the config.
+myconf happens to land well there, for reasons that are structural rather than marketing:
+
+**An agent emits strings and JSON. `parse()` is the one place that becomes typed objects.**
+No adapter layer, no `model_validate` ceremony, no `isinstance` ladder:
+
+```python
+Trainer(**json.loads(agent_output))          # nested dicts, numeric strings — all coerced
+Module.parse("ResNet18")                     # a name is enough; no registry to keep in sync
+trainer.fit(data="imagenet-1k", epochs="10") # method arguments coerce on the way in
+```
+
+**One obvious way to declare a field.** The annotation *is* the declaration, the parser and
+the validator. There is no `Field(...)` vs `Annotated` vs `model_config` decision to get
+subtly wrong, and fewer degrees of freedom is exactly what keeps generated code correct.
+
+**The IDE tells the agent the truth.** `myconf-stubs` writes `.pyi` files carrying the
+*generated* constructor, so an agent's language server sees real signatures instead of
+`**kwargs` — including the argument types that accept a name string.
+
+**Two failure modes an agent reliably hits, removed by construction:**
+
+- *Forgetting the registry.* An agent adds a class and forgets to register it. `discover()`
+  walks the package and `parse` resolves by name — there is nothing to forget.
+- *Forgetting the combination.* An agent adds a class that satisfies two capabilities and
+  never writes the method that needs both. A [`Blanket`](#blanket-impls--the-method-a-class-earns-from-its-bounds)
+  declares it once against its bounds, and every satisfying class — including ones written
+  later — has it, with refusals that name the missing bound rather than looking like a typo.
 
 ## Design principles
 
@@ -435,6 +543,28 @@ class Cifar10(Dataset, Classification):
 - **Config in/out** → `config()`, `save`/`load`, and pydantic interop come for free.
 
 Run the tests with `uv run pytest`.
+
+## How this repo is developed
+
+myconf is written largely by coding agents, under a loop designed so that "an agent wrote
+it" is a statement about *throughput*, not about how much you should trust the result. The
+control is not the model — it is the gate around it:
+
+- **One instruction file, three names.** `AGENTS.md` is the body; `CLAUDE.md` and
+  `.github/copilot-instructions.md` are symlinks to it. Claude Code, Codex and Copilot read
+  the same rules, so the conventions cannot drift per tool:
+  `CLAUDE.md -> AGENTS.md`, `.github/copilot-instructions.md -> ../AGENTS.md`.
+- **A bug becomes a failing test before it becomes a fix.** The rule is in `AGENTS.md` and
+  it is the first thing every iteration does: reproduce in `test/`, watch it fail, then fix.
+- **No issue closes without a regression test naming it.** Issues [#3](https://github.com/AlanBlanchet/myconf/issues/3)–[#6](https://github.com/AlanBlanchet/myconf/issues/6)
+  each closed citing the commit and the test that pins the behaviour; the tests outlive the
+  conversation that produced them.
+- **One PR per fix, and CI is the referee** — the suite runs on 3.11/3.12/3.13, plus a job
+  that installs the package alone and asserts it imports nothing third-party.
+
+The honest version of the claim: agents move fast and are confidently wrong at a
+predictable rate, so the value is in the parts they cannot talk their way past — a failing
+test, a green suite, a diff you can read. That is what the 170 tests are for.
 
 ## Issues
 
