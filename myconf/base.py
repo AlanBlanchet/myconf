@@ -176,6 +176,16 @@ class MyConf:
         wrap_method_coercion(cls)
         Blanket.install_all(cls)
 
+    def __init__(self, *args, **kwargs):
+        """Bind every declared field — what a hand-written __init__ delegates to.
+
+        A value type that normalizes its input writes the constructor it wants
+        and hands the parsing and assignment back with
+        super().__init__(code=code.strip().lower())."""
+        from .init_generation import bind
+
+        bind(self, type(self), args, kwargs)
+
     def __getattr__(self, name):
         """Resolve a parameterized blanket impl, or refuse naming the bound.
 
