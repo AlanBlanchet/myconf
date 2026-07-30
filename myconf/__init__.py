@@ -6,6 +6,7 @@ MyConf provides automatic type conversion, property management, and configuratio
 
 from .core import F
 from .auto_construct import auto_construct, construct_from_kwargs
+from .blanket import Blanket
 from .config import MyConf
 from .discovery import discover
 from .stubs import generate_stub, stub_for_class, write_stub
@@ -15,6 +16,7 @@ __all__ = [
     # Core classes
     "MyConf",
     "F",
+    "Blanket",
     # Construction utilities
     "auto_construct",
     "construct_from_kwargs",

@@ -1,9 +1,7 @@
 """Init generation logic for MyConf classes"""
 
-import inspect
-
 from .type_conversion import _format
-from .utils import is_myconf_class, ordered_property_names
+from .utils import is_myconf_class, named_params, ordered_property_names
 
 
 def generate_init(cls):
@@ -68,6 +66,11 @@ def _create_simple_init(cls, properties, parent_params):
     all_properties = {**parent_params, **properties}
 
     def __init__(self, *args, **kwargs):
+        # A custom __new__ (e.g. torch.Tensor, list) owns the positional
+        # payload; fields then bind from keywords only, and the positionals
+        # the base names no parameter for still reach its *args.
+        foreign_owns_payload = cls.__new__ is not object.__new__
+
         # Initialize foreign (non-MyConf) bases. Call each in MRO order until
         # one cooperates (calls super().__init__), which chains the remainder;
         # this also drives non-cooperative bases that never call super().
@@ -80,15 +83,13 @@ def _create_simple_init(cls, properties, parent_params):
                     and base.__init__ is not object.__init__
                 ):
                     parent_args, parent_kwargs = _extract_parent_args_for_init(
-                        base, args, kwargs, prop_names, all_properties
+                        base, args, kwargs, foreign_owns_payload
                     )
                     base.__init__(self, *parent_args, **parent_kwargs)
                     if _calls_super(base.__init__):
                         break
 
-        # A custom __new__ (e.g. torch.Tensor) owns the positional args; bind
-        # fields from keywords only so they don't collide with the payload.
-        field_args = args if cls.__new__ is object.__new__ else ()
+        field_args = () if foreign_owns_payload else args
         _assign_args_to_properties(self, field_args, kwargs, prop_names, all_properties)
 
     __init__.__doc__ = _build_init_doc(cls, prop_names, all_properties)
@@ -132,27 +133,26 @@ def _parent_needs_init(bases):
     return False
 
 
-def _extract_parent_args_for_init(
-    parent_class, args, kwargs, prop_names, all_properties
-):
-    """Extract arguments needed for parent class initialization"""
-    try:
-        sig = inspect.signature(parent_class.__init__)
-        parent_params = list(sig.parameters.keys())[1:]  # Skip 'self'
+def _extract_parent_args_for_init(parent_class, args, kwargs, takes_payload):
+    """Arguments to hand a foreign base.
 
-        parent_args = []
-        parent_kwargs = {}
+    Only parameters the base names are claimed; its *args/**kwargs name
+    nothing, so they claim nothing — unless the base owns the positional
+    payload, in which case the arguments the fields left over feed them."""
+    parent_args = []
+    parent_kwargs = {}
+    named = named_params(parent_class.__init__)
 
-        # Extract positional arguments
-        for i, param_name in enumerate(parent_params):
-            if i < len(args):
-                parent_args.append(args[i])
-            elif param_name in kwargs:
-                parent_kwargs[param_name] = kwargs[param_name]
+    for i, (param_name, _) in enumerate(named):
+        if i < len(args):
+            parent_args.append(args[i])
+        elif param_name in kwargs:
+            parent_kwargs[param_name] = kwargs[param_name]
 
-        return parent_args, parent_kwargs
-    except Exception:
-        return [], {}
+    if takes_payload:
+        parent_args.extend(args[len(named) :])
+
+    return parent_args, parent_kwargs
 
 
 def _assign_args_to_properties(self, args, kwargs, prop_names, properties):
@@ -271,17 +271,12 @@ def _extract_init_params(base):
     """Extract parameters from a class's __init__ method"""
     from .core import Info
 
-    try:
-        sig = inspect.signature(base.__init__)
-        params = {}
-        for param_name, param in sig.parameters.items():
-            if param_name == "self":
-                continue
-            default_value = None if param.default is param.empty else param.default
-            annotation = None if param.annotation is param.empty else param.annotation
-            params[param_name] = Info(annotation=annotation, value=default_value)
-        return params
-    except Exception:
-        return {}
+    return {
+        name: Info(
+            annotation=None if param.annotation is param.empty else param.annotation,
+            value=None if param.default is param.empty else param.default,
+        )
+        for name, param in named_params(base.__init__)
+    }
 
 

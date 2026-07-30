@@ -139,6 +139,54 @@ class Model(MyConf):
 ResNet18().data("imagenet-1k")    # the string is coerced to a Dataset
 ```
 
+`__call__` participates like any other method, so a callable config (a metric, a transform)
+leans on its hints instead of guarding every argument:
+
+```python
+class Metric(MyConf):
+    def __call__(self, pred: Logits, target: Label) -> float:
+        ...                       # both already parsed, no isinstance dance
+```
+
+## Blanket impls — the method a class earns from its bounds
+
+Rust says `impl<T: Detection + Realtime> ... for T` once and every type satisfying both bounds
+gains the methods. Python's MRO knows exactly the same thing and then throws it away, so the
+combination gets hand-written per class — or never exists. `Blanket` keeps it:
+
+```python
+from myconf import Blanket
+
+@Blanket.provide("detect_realtime", Detection, Realtime)
+def _(model, frames):
+    return model.stream(frames)
+
+DETR().detect_realtime(frames)     # DETR is a Detection and a Realtime — it has the method
+hasattr(DETR, "detect_realtime")   # True: the impl is a statement about the type
+```
+
+It reaches classes defined **before** the declaration and classes defined after. A class
+missing a bound is refused *by name*, so an unmet requirement never reads like a typo:
+
+```python
+Offline().detect_realtime(frames)
+# AttributeError: Offline has no 'detect_realtime': 'detect_realtime' is provided
+# for Detection, Realtime, and Offline is not Realtime
+```
+
+A `{placeholder}` in the name makes the impl generic over a typed value — one declaration,
+a method per parameter combination, none of them enumerated. The parameter is parsed by the
+same type hints as everything else, so a value that cannot work says so:
+
+```python
+@Blanket.provide("translate_from_{source}_to_{target}", Translator, source=Lang, target=Lang)
+def _(model, text, source, target):
+    return model.run(text, source, target)
+
+model.translate_from_fr_to_en("bonjour")    # source=Lang("fr"), target=Lang("en")
+model.translate_from_fr_to_klingon          # TypeError: 'klingon' is not a valid Lang
+```
+
 ## `parse()` — polymorphic construction
 
 `parse` is the one hook all coercion uses. The default resolves a **string to a subclass by
@@ -356,6 +404,8 @@ class Cifar10(Dataset, Classification):
 - **Polymorphic construction** → `Model.parse(name)` / `Dataset.parse(path_or_url_or_name)`
   (override `parse` per domain).
 - **Capabilities** → inherit a mixin (`Classification` ⇒ `.classes`); no flags, no magic.
+- **Capability *combinations*** → `Blanket.provide(name, *bounds)`; every class that already
+  satisfies the bounds gains the method, so the combination never goes unwritten.
 - **Tensor-backed types** → `class Image(MyConf, torch.Tensor)`; the lattice
   (`accepts`/`most_specific`) re-specializes after shape-changing ops.
 - **Registries** → `discover("yourpkg.models")`; never hand-maintain a name map.
